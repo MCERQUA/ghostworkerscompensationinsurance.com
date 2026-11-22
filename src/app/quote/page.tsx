@@ -80,7 +80,7 @@ interface FormData extends Record<string, string> {
 }
 
 type AcordKind = "text" | "number" | "date" | "textarea" | "select" | "radio" | "fein" | "zip";
-type AcordField = { name: string; label: string; kind: AcordKind; options?: string[][]; placeholder?: string; required?: boolean; showIf?: [string, string]; maxLength?: number; numeric?: boolean };
+type AcordField = { name: string; label: string; kind: AcordKind; options?: string[][]; placeholder?: string; required?: boolean; showIf?: [string, string]; maxLength?: number; numeric?: boolean; help?: string };
 // ACORD intake fields below are OPTIONAL except those flagged required: true (classPayroll1) and must stay registered in public/__forms.html.
 const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields: AcordField[] }[] = [
   { title: "Business entity", desc: "Entity details for the application.", fields: [
@@ -112,6 +112,7 @@ const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields
   ] },
   { title: "Subcontractors and certificates", desc: "Optional.", fields: [
     { name: "usesSubcontractors", label: "Do you use subcontractors?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
+    { name: "ynExplain_usesSubcontractors", label: "Please explain how subcontractors are used *", kind: "textarea", required: true, showIf: ["usesSubcontractors", "Yes"] },
     { name: "percentSubcontracted", label: "Percent of work subcontracted", kind: "number", placeholder: "25" },
     { name: "subsProvideCOI", label: "Do you collect certificates of insurance from your subcontractors?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
     { name: "certificateHolderName", label: "Certificate holder name (if you need certificates issued)", kind: "text" },
@@ -124,7 +125,7 @@ const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields
     { name: "desiredExpirationDate", label: "Desired policy expiration date", kind: "date" },
     { name: "currentlyInsured", label: "Do you currently have workers' compensation coverage?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
     { name: "coverageTerminated", label: "Has any carrier cancelled or declined your workers' compensation in the past 3 years?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
-    { name: "coverageTerminatedExplanation", label: "Please explain: which carrier, when, and why", kind: "textarea", showIf: ["coverageTerminated", "Yes"] },
+    { name: "coverageTerminatedExplanation", label: "Please explain: which carrier, when, and why *", kind: "textarea", required: true, showIf: ["coverageTerminated", "Yes"] },
     { name: "carrierNonRenewing", label: "Is your current carrier non-renewing?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
     { name: "carrierNonRenewingExplanation", label: "Please explain: what reason did the carrier give?", kind: "textarea", showIf: ["carrierNonRenewing", "Yes"] },
     { name: "lossesLast3Years", label: "Any workers' compensation claims or losses in the last 3 years?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
@@ -219,6 +220,7 @@ const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields
     { name: "ynExplain_physicalHandicaps", label: "Please explain (brief)", kind: "textarea", showIf: ["yn_physicalHandicaps", "Yes"] },
     { name: "yn_outOfStateTravel", label: "Do employees travel out of state?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
     { name: "ynExplain_outOfStateTravel", label: "Please explain (brief)", kind: "textarea", showIf: ["yn_outOfStateTravel", "Yes"] },
+    { name: "travelStates", label: "Which states do employees travel to? *", kind: "text", required: true, maxLength: 120, placeholder: "e.g. Nevada, Utah, Texas", help: "List up to 10 states, separated by commas. If there are more, list the first 10 here and name the rest in the explanation above.", showIf: ["yn_outOfStateTravel", "Yes"] },
     { name: "yn_athleticTeams", label: "Are athletic teams sponsored?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
     { name: "ynExplain_athleticTeams", label: "Please explain (brief)", kind: "textarea", showIf: ["yn_athleticTeams", "Yes"] },
     { name: "yn_physicalsRequired", label: "Are physicals required after offers of employment are made?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
@@ -233,6 +235,7 @@ const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields
     { name: "ynExplain_leasedEmployees", label: "Please explain (brief)", kind: "textarea", showIf: ["yn_leasedEmployees", "Yes"] },
     { name: "yn_workFromHome", label: "Do employees predominantly work from home?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
     { name: "ynExplain_workFromHome", label: "Please explain (brief)", kind: "textarea", showIf: ["yn_workFromHome", "Yes"] },
+    { name: "workFromHomeCount", label: "How many employees work from home? *", kind: "number", required: true, showIf: ["yn_workFromHome", "Yes"] },
     { name: "yn_taxLiensBankruptcy", label: "Any tax liens or bankruptcy within the past 5 years?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
     { name: "ynExplain_taxLiensBankruptcy", label: "Please explain (brief)", kind: "textarea", showIf: ["yn_taxLiensBankruptcy", "Yes"] },
     { name: "yn_unpaidWCPremium", label: "Any undisputed and unpaid workers compensation premium due from you or any commonly owned or managed business?", kind: "radio", options: [["Yes", "Yes"], ["No", "No"]] },
@@ -318,7 +321,12 @@ export default function QuotePage() {
         if (typeof v === "string") domFields[k] = v;
       });
       // coverageTerminated is the visible cancelled/declined question; mirror it under the canonical key the ACORD mapper reads.
-      const declined: Record<string, string> = formData.coverageTerminated === "Yes" || formData.coverageTerminated === "No" ? { yn_declinedCancelled: formData.coverageTerminated } : {};
+      const declined: Record<string, string> = formData.coverageTerminated === "Yes" || formData.coverageTerminated === "No" ? { yn_declinedCancelled: formData.coverageTerminated, ...(formData.coverageTerminated === "Yes" && formData.coverageTerminatedExplanation ? { ynExplain_declinedCancelled: formData.coverageTerminatedExplanation } : {}) } : {};
+      // The ACORD 130 has room for 10 states in Part Three; more than that must go in the explanation.
+      if (formData.yn_outOfStateTravel === "Yes" && formData.travelStates.split(/[,;/]|\band\b/i).filter((x) => x.trim()).length > 10) {
+        setError("Please list no more than 10 states in the travel states box and name any others in the explanation above it.");
+        return;
+      }
       const ok = await submitLead("quote", { ...domFields, ...formData, ...ownerFields, ...declined });
       if (ok) setSubmitted(true);
       else setError("Something went wrong. Please call us at 844-967-5247.");
@@ -761,10 +769,11 @@ export default function QuotePage() {
                                     {f.kind === "select" ? (
                                       <select id={f.name} name={f.name} value={formData[f.name]} onChange={handleChange} className={inputClass}><option value="">Select…</option>{f.options!.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}</select>
                                     ) : f.kind === "textarea" ? (
-                                      <textarea id={f.name} name={f.name} rows={3} maxLength={500} value={formData[f.name]} onChange={handleChange} placeholder={f.placeholder} className={`${inputClass} resize-none`} />
+                                      <textarea id={f.name} name={f.name} required={f.required} rows={3} maxLength={500} value={formData[f.name]} onChange={handleChange} placeholder={f.placeholder} className={`${inputClass} resize-none`} />
                                     ) : (
                                       <input id={f.name} name={f.name} required={f.required} type={f.kind === "date" ? "date" : f.kind === "number" ? "number" : "text"} min={f.kind === "number" ? 0 : undefined} inputMode={f.kind === "number" || f.kind === "zip" || f.numeric ? "numeric" : undefined} pattern={f.kind === "fein" ? "[0-9]{2}-?[0-9]{7}" : f.kind === "zip" ? "[0-9]{5}(-[0-9]{4})?" : undefined} title={f.kind === "fein" ? "9 digits, e.g. 12-3456789" : f.kind === "zip" ? "5-digit ZIP code" : undefined} maxLength={f.maxLength} placeholder={f.kind === "fein" ? "12-3456789" : f.placeholder} value={formData[f.name]} onChange={handleChange} className={inputClass} />
                                     )}
+                                    {f.help && <p className="text-xs opacity-70 mt-1">{f.help}</p>}
                                   </>
                                 )}
                               </div>
