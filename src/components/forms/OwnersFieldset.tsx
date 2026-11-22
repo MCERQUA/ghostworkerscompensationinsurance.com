@@ -183,12 +183,13 @@ export function OwnersFieldset({
               )}
             </div>
             <div>
-              <label htmlFor={id("name")} className={labelClass}>Owner or officer name</label>
+              <label htmlFor={id("name")} className={labelClass}>Owner or officer name{i === 0 ? " *" : ""}</label>
               <input
                 ref={(el) => { rowRefs.current[i] = el; }}
                 id={id("name")}
                 name={n.name}
                 type="text"
+                required={i === 0}
                 autoComplete={i === 0 ? "name" : "off"}
                 value={o.name}
                 onChange={(e) => update(i, "name", e.target.value)}
@@ -199,11 +200,12 @@ export function OwnersFieldset({
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor={id("dob")} className={labelClass}>Date of birth</label>
+                <label htmlFor={id("dob")} className={labelClass}>Date of birth{i === 0 ? " *" : ""}</label>
                 <input
                   id={id("dob")}
                   name={n.dob}
                   type="date"
+                  required={i === 0}
                   value={o.dob}
                   onChange={(e) => update(i, "dob", e.target.value)}
                   className={inputClass}

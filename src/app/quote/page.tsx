@@ -80,8 +80,8 @@ interface FormData extends Record<string, string> {
 }
 
 type AcordKind = "text" | "number" | "date" | "textarea" | "select" | "radio" | "fein" | "zip";
-type AcordField = { name: string; label: string; kind: AcordKind; options?: string[][]; placeholder?: string; showIf?: [string, string]; maxLength?: number; numeric?: boolean };
-// All ACORD intake fields below are OPTIONAL and must stay registered in public/__forms.html.
+type AcordField = { name: string; label: string; kind: AcordKind; options?: string[][]; placeholder?: string; required?: boolean; showIf?: [string, string]; maxLength?: number; numeric?: boolean };
+// ACORD intake fields below are OPTIONAL except those flagged required: true (classPayroll1) and must stay registered in public/__forms.html.
 const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields: AcordField[] }[] = [
   { title: "Business entity", desc: "Entity details for the application.", fields: [
     { name: "firstName", label: "First name", kind: "text" },
@@ -89,6 +89,7 @@ const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields
     { name: "dba", label: "DBA / trade name", kind: "text" },
     { name: "entityType", label: "Business entity type", kind: "select", options: [["Individual / Sole Proprietor", "Individual / Sole Proprietor"], ["Partnership", "Partnership"], ["Corporation", "Corporation"], ["S Corporation", "S Corporation"], ["LLC", "LLC"], ["Joint Venture", "Joint Venture"], ["Not For Profit", "Not For Profit"], ["Trust", "Trust"], ["Other", "Other"]] },
     { name: "entityTypeOther", label: "If other, describe", kind: "text" },
+    { name: "yearsInBusiness", label: "Years in business (whole years, 0 if under a year) *", kind: "number", required: true },
     { name: "fein", label: "Business FEIN (Federal Employer ID, 9 digits - never a Social Security number)", kind: "fein" },
     { name: "experienceMod", label: "Experience modification factor (if known)", kind: "text", placeholder: "e.g. 0.92 or 1.00" }
   ] },
@@ -103,7 +104,7 @@ const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields
   { title: "Employees, payroll and operations", desc: "Optional detail used to rate workers' compensation.", fields: [
     { name: "fullTimeEmployees", label: "Full-time employees", kind: "number" },
     { name: "partTimeEmployees", label: "Part-time employees", kind: "number" },
-    { name: "classPayroll1", label: "Annual payroll for class code 1 ($)", kind: "number" },
+    { name: "classPayroll1", label: "Annual payroll for class code 1 ($) *", kind: "number", required: true },
     { name: "classPayroll2", label: "Annual payroll for class code 2 ($)", kind: "number" },
     { name: "classPayroll3", label: "Annual payroll for class code 3 ($)", kind: "number" },
     { name: "classPayroll4", label: "Annual payroll for class code 4 ($)", kind: "number" },
@@ -316,7 +317,9 @@ export default function QuotePage() {
       new FormData(e.currentTarget).forEach((v, k) => {
         if (typeof v === "string") domFields[k] = v;
       });
-      const ok = await submitLead("quote", { ...domFields, ...formData, ...ownerFields });
+      // coverageTerminated is the visible cancelled/declined question; mirror it under the canonical key the ACORD mapper reads.
+      const declined: Record<string, string> = formData.coverageTerminated === "Yes" || formData.coverageTerminated === "No" ? { yn_declinedCancelled: formData.coverageTerminated } : {};
+      const ok = await submitLead("quote", { ...domFields, ...formData, ...ownerFields, ...declined });
       if (ok) setSubmitted(true);
       else setError("Something went wrong. Please call us at 844-967-5247.");
     } catch {
@@ -643,8 +646,13 @@ export default function QuotePage() {
                           <p className="text-xs opacity-70 mt-0.5">Employees, payroll and how the work is classified.</p>
                         </div>
                         <div className="grid sm:grid-cols-2 gap-4">
-                          <div><label className={labelClass}>Class code 1</label><input type="text" name="classCode1" placeholder="5403" className={inputClass} /></div>
+                          <div><label className={labelClass}>Class code 1 *</label><input type="text" name="classCode1" required placeholder="5403" className={inputClass} /></div>
                           <div><label className={labelClass}>Class code 2</label><input type="text" name="classCode2" placeholder="5645" className={inputClass} /></div>
+                        </div>
+                        <div className="grid sm:grid-cols-3 gap-4">
+                          <div className="sm:col-span-3"><label className={labelClass}>Duties for class code 1 *</label><input type="text" name="classDuties1" required maxLength={120} placeholder="Describe the work done under this class code" className={inputClass} /></div>
+                          <div><label className={labelClass}>Full-time employees in class 1 *</label><input type="number" min={0} inputMode="numeric" name="classFullTime1" required className={inputClass} /></div>
+                          <div><label className={labelClass}>Part-time employees in class 1 *</label><input type="number" min={0} inputMode="numeric" name="classPartTime1" required className={inputClass} /></div>
                         </div>
                         <div className="grid sm:grid-cols-2 gap-4">
                           <div><label className={labelClass}>Class code 3</label><input type="text" name="classCode3" className={inputClass} /></div>
@@ -755,7 +763,7 @@ export default function QuotePage() {
                                     ) : f.kind === "textarea" ? (
                                       <textarea id={f.name} name={f.name} rows={3} maxLength={500} value={formData[f.name]} onChange={handleChange} placeholder={f.placeholder} className={`${inputClass} resize-none`} />
                                     ) : (
-                                      <input id={f.name} name={f.name} type={f.kind === "date" ? "date" : f.kind === "number" ? "number" : "text"} min={f.kind === "number" ? 0 : undefined} inputMode={f.kind === "number" || f.kind === "zip" || f.numeric ? "numeric" : undefined} pattern={f.kind === "fein" ? "[0-9]{2}-?[0-9]{7}" : f.kind === "zip" ? "[0-9]{5}(-[0-9]{4})?" : undefined} title={f.kind === "fein" ? "9 digits, e.g. 12-3456789" : f.kind === "zip" ? "5-digit ZIP code" : undefined} maxLength={f.maxLength} placeholder={f.kind === "fein" ? "12-3456789" : f.placeholder} value={formData[f.name]} onChange={handleChange} className={inputClass} />
+                                      <input id={f.name} name={f.name} required={f.required} type={f.kind === "date" ? "date" : f.kind === "number" ? "number" : "text"} min={f.kind === "number" ? 0 : undefined} inputMode={f.kind === "number" || f.kind === "zip" || f.numeric ? "numeric" : undefined} pattern={f.kind === "fein" ? "[0-9]{2}-?[0-9]{7}" : f.kind === "zip" ? "[0-9]{5}(-[0-9]{4})?" : undefined} title={f.kind === "fein" ? "9 digits, e.g. 12-3456789" : f.kind === "zip" ? "5-digit ZIP code" : undefined} maxLength={f.maxLength} placeholder={f.kind === "fein" ? "12-3456789" : f.placeholder} value={formData[f.name]} onChange={handleChange} className={inputClass} />
                                     )}
                                   </>
                                 )}
