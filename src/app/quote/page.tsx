@@ -289,6 +289,14 @@ const trustItems = [
   },
 ];
 
+const plusOneYear = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return "";
+  const y = +m[1] + 1, mo = +m[2], d = +m[3];
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  return `${y}-${m[2]}-${String(Math.min(d, last)).padStart(2, "0")}`;
+};
+
 export default function QuotePage() {
   const [ownerFields, setOwnerFields] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState<FormData>({
@@ -315,7 +323,8 @@ export default function QuotePage() {
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
-    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value, ...(name === "desiredEffectiveDate" && plusOneYear(value) ? { desiredExpirationDate: plusOneYear(value) } : {}) }));
   };
 
   // "Same as owner": owner name from the owners fieldset, phone/email from the top of the form,
