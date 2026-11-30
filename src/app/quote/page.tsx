@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { OwnersFieldset } from "@/components/forms/OwnersFieldset";
 import { motion } from "framer-motion";
 import {
@@ -79,7 +79,7 @@ interface FormData extends Record<string, string> {
   message: string;
 }
 
-type AcordKind = "text" | "number" | "date" | "textarea" | "select" | "radio" | "fein" | "zip";
+type AcordKind = "same" | "text" | "number" | "date" | "textarea" | "select" | "radio" | "fein" | "zip";
 type AcordField = { name: string; label: string; kind: AcordKind; options?: string[][]; placeholder?: string; required?: boolean; showIf?: [string, string]; maxLength?: number; numeric?: boolean; help?: string };
 // ACORD intake fields below are OPTIONAL except those flagged required: true (classPayroll1) and must stay registered in public/__forms.html.
 const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields: AcordField[] }[] = [
@@ -146,10 +146,16 @@ const ACORD_GROUPS: { title: string; desc: string; collapsible?: boolean; fields
     { name: "ncciRiskId", label: "NCCI risk ID or state rating bureau number (if you have one)", kind: "text" },
     { name: "inspectionContactName", label: "Contact for premises inspection", kind: "text" },
     { name: "inspectionContactPhone", label: "Inspection contact phone", kind: "text" },
+    { name: "accountingSameAsOwner", label: "Billing / audit contact is the same as the owner", kind: "same" },
     { name: "accountingContactName", label: "Billing / audit contact", kind: "text" },
     { name: "accountingContactPhone", label: "Billing / audit contact phone", kind: "text" },
+    { name: "accountingContactEmail", label: "Billing / audit contact email", kind: "text" },
+    { name: "accountingContactAddress", label: "Billing / audit contact address", kind: "text", placeholder: "Street, city, state, ZIP" },
+    { name: "claimSameAsOwner", label: "Claims contact is the same as the owner", kind: "same" },
     { name: "claimContactName", label: "Claims contact", kind: "text" },
-    { name: "claimContactPhone", label: "Claims contact phone", kind: "text" }
+    { name: "claimContactPhone", label: "Claims contact phone", kind: "text" },
+    { name: "claimContactEmail", label: "Claims contact email", kind: "text" },
+    { name: "claimContactAddress", label: "Claims contact address", kind: "text", placeholder: "Street, city, state, ZIP" }
   ] },
   { title: "Coverage limits and prior premium", desc: "Optional.", fields: [
     { name: "employersLiabilityLimit", label: "Employers liability limits requested (each accident / disease policy / disease each employee)", kind: "select", options: [["100/500/100", "$100,000 / $500,000 / $100,000"], ["500/500/500", "$500,000 / $500,000 / $500,000"], ["1000/1000/1000", "$1,000,000 / $1,000,000 / $1,000,000"], ["Other", "Other / not sure"]] },
@@ -287,6 +293,9 @@ export default function QuotePage() {
   const [ownerFields, setOwnerFields] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState<FormData>({
     ...ACORD_INITIAL,
+    streetAddress: "",
+    city: "",
+    zip: "",
     "bot-field": "",
     name: "",
     businessName: "",
@@ -309,6 +318,37 @@ export default function QuotePage() {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
+  // "Same as owner": owner name from the owners fieldset, phone/email from the top of the form,
+  // address from the business address. Real state values, so the submission carries them in full.
+  const ownerContact = (d: Record<string, string>) => ({
+    Name: ownerFields.ownerNames || d.name || "",
+    Phone: d.phone || "",
+    Email: d.email || "",
+    Address: [d.streetAddress, d.city, d.state, d.zip].filter((x) => x && x.trim()).join(", "),
+  });
+  const applySame = (d: Record<string, string>) => {
+    const o = ownerContact(d);
+    const out: Record<string, string> = {};
+    (["accounting", "claim"] as const).forEach((p) => {
+      if (d[`${p}SameAsOwner`] !== "Yes") return;
+      (["Name", "Phone", "Email", "Address"] as const).forEach((k) => { out[`${p}Contact${k}`] = o[k]; });
+    });
+    return out;
+  };
+  const toggleSame = (flag: string, on: boolean) =>
+    setFormData((prev) => {
+      const next = { ...prev, [flag]: on ? "Yes" : "" };
+      return { ...next, ...applySame(next) };
+    });
+  // Keep copied values current while a box stays checked.
+  useEffect(() => {
+    setFormData((prev) => {
+      const upd = applySame(prev);
+      return Object.keys(upd).some((k) => prev[k] !== upd[k]) ? { ...prev, ...upd } : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownerFields.ownerNames, formData.name, formData.phone, formData.email, formData.streetAddress, formData.city, formData.state, formData.zip]);
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (formData["bot-field"]) return;
@@ -327,7 +367,7 @@ export default function QuotePage() {
         setError("Please list no more than 10 states in the travel states box and name any others in the explanation above it.");
         return;
       }
-      const ok = await submitLead("quote", { ...domFields, ...formData, ...ownerFields, ...declined });
+      const ok = await submitLead("quote", { ...domFields, ...formData, ...ownerFields, ...declined, ...applySame(formData) });
       if (ok) setSubmitted(true);
       else setError("Something went wrong. Please call us at 844-967-5247.");
     } catch {
@@ -520,6 +560,18 @@ export default function QuotePage() {
                         </select>
                       </div>
 
+                      <div className="space-y-4 pt-5 border-t border-adobe">
+                        <div>
+                          <h3 className="font-heading font-bold text-sm uppercase tracking-wider">Business address</h3>
+                          <p className="text-xs opacity-70 mt-0.5">Street, city, state (chosen above) and ZIP, as the carrier application needs it.</p>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          <div><label htmlFor="streetAddress" className={labelClass}>Street address</label><input id="streetAddress" type="text" name="streetAddress" value={formData.streetAddress} onChange={handleChange} placeholder="123 Main St, Suite 200" className={inputClass} /></div>
+                          <div><label htmlFor="city" className={labelClass}>City</label><input id="city" type="text" name="city" value={formData.city} onChange={handleChange} placeholder="Phoenix" className={inputClass} /></div>
+                        </div>
+                        <div><label htmlFor="zip" className={labelClass}>ZIP code</label><input id="zip" type="text" name="zip" value={formData.zip} onChange={handleChange} placeholder="85001" className={inputClass} /></div>
+                      </div>
+
                       {/* Coverage details */}
                       <div className="pt-2 pb-1">
                         <div className="border-t border-[rgba(154,52,18,0.1)]" />
@@ -638,18 +690,6 @@ export default function QuotePage() {
 
                       <div className="space-y-4 pt-5 border-t border-adobe">
                         <div>
-                          <h3 className="font-heading font-bold text-sm uppercase tracking-wider">Business address</h3>
-                          <p className="text-xs opacity-70 mt-0.5">Where your operation is based.</p>
-                        </div>
-                        <div className="grid sm:grid-cols-2 gap-4">
-                          <div><label className={labelClass}>Street address</label><input type="text" name="streetAddress" placeholder="123 Main St, Suite 200" className={inputClass} /></div>
-                          <div><label className={labelClass}>City</label><input type="text" name="city" placeholder="Phoenix" className={inputClass} /></div>
-                        </div>
-                        <div><label className={labelClass}>ZIP code</label><input type="text" name="zip" placeholder="85001" className={inputClass} /></div>
-                      </div>
-
-                      <div className="space-y-4 pt-5 border-t border-adobe">
-                        <div>
                           <h3 className="font-heading font-bold text-sm uppercase tracking-wider">Payroll and class codes</h3>
                           <p className="text-xs opacity-70 mt-0.5">Employees, payroll and how the work is classified.</p>
                         </div>
@@ -752,7 +792,11 @@ export default function QuotePage() {
                           <div className="grid sm:grid-cols-2 gap-4">
                             {g.fields.filter((f) => !f.showIf || formData[f.showIf[0]] === f.showIf[1]).map((f) => (
                               <div key={f.name} className={f.kind === "textarea" ? "sm:col-span-2" : ""}>
-                                {f.kind === "radio" ? (
+                                {f.kind === "same" ? (
+                                  <label className="sm:col-span-2 inline-flex items-center gap-2 text-sm font-semibold">
+                                    <input type="checkbox" name={f.name} checked={formData[f.name] === "Yes"} onChange={(e) => toggleSame(f.name, e.target.checked)} />{f.label}
+                                  </label>
+                                ) : f.kind === "radio" ? (
                                   <fieldset>
                                     <legend className={labelClass}>{f.label}</legend>
                                     <div className="flex gap-5">
